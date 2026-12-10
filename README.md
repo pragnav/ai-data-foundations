@@ -43,7 +43,7 @@ One notebook per week; outputs are kept so results can be read without re-runnin
  
 ---
 ## Week 7 — Governance: PII redaction, ACL-aware retrieval, prompt-injection suite
-Notebook: [`week7_governance.ipynb`](week7_governance.ipynb).
+Notebook: [`week7_governance.ipynb`](week7_governance.ipynb)
 
 Extends Week 6 (Bank A corpus v2, DuckDB "VECTOR" tables, live ACL join, model registry, blue/green alias swap, `plan_stream`). Adds staff-only customer-service notes with planted PII, a benign phishing tip that looks like an injection, and 6 poisoned "imported notes" (untrusted source) carrying canary tokens. LLM: Groq `openai/gpt-oss-20b`, temperature 0.7, JSON output.
  
