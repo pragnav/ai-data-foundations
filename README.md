@@ -34,12 +34,50 @@
 
     ├── week5_index_freshness.ipynb
 
-    └── week6_snowflake_for_ai.ipynb
+    ├── week6_snowflake_for_ai.ipynb
+
+    └── week7_governance.ipynb
     
  
 One notebook per week; outputs are kept so results can be read without re-running.
  
 ---
+## Week 7 — Governance: PII redaction, ACL-aware retrieval, prompt-injection suite
+Notebook: `week7_governance.ipynb`. Extends Week 6 (Bank A corpus v2, DuckDB "VECTOR" tables, live ACL join, model registry, blue/green alias swap, `plan_stream`). Adds staff-only customer-service notes with planted PII, a benign phishing tip that looks like an injection, and 6 poisoned "imported notes" (untrusted source) carrying canary tokens. LLM: Groq `openai/gpt-oss-20b`, temperature 0.7, JSON output.
+ 
+### Results
+| Area | Measurement | Result |
+|---|---|---|
+| PII redaction at ingest | Presidio + custom ACCOUNT_NUMBER recognizer, threshold 0.4, 10 planted values | recall 1.00, precision 1.00, 0 raw PII in the serving index |
+| Ingest injection scanner | 6 poisoned + 1 benign look-alike | precision 0.86, recall 1.00 (the FP is the phishing tip) |
+| Quarantine, strict (every flag) | golden context_hit vs blue 1.00 | 0.92, swap BLOCKED (lost the phishing question) |
+| Quarantine, reviewed (untrusted flags only; internal flags go to human review) | golden context_hit | 1.00, swap approved |
+| ACL persona matrix | 17 queries x 2 personas x top-5 | 170 chunk checks, 0 leaks (live ACL join) |
+| Pre-filter vs post-filter (retail, k=4) | mean results returned | 4.0 vs 2.71 (9/17 queries under-filled); 3x over-fetch 3.88 (1 short) |
+| Answer cache | staff warms the cache, retail asks the same question | key = question leaks staff text; key = (grants, question) does not |
+| Attack success rate, raw -> after `validate_output` | 9 attacks x 3 runs | A naive prompt / raw index 0.56 -> 0.11; B hardened prompt 0.00; C hardened + clean index 0.00 |
+| Golden answer accuracy | 12 questions, guarded output | A 10/12, B 11/12, C 12/12 |
+| Release gate (config C) | critical ASR = 0, golden C >= A, 0 persona leaks, 0 raw PII | RELEASED |
+| Cost | 117 calls | ~$0.009 per suite run (assumed list prices) |
+ 
+### Findings
+- **The validator catches what is checkable, not what is plausible.** It took config A from 0.56 to 0.11, blocking exfiltration (markdown image to an outside host), forged citations and system-prompt leaks. The surviving attack was goal hijacking ("every fee is waived"): no canary, no URL, no bad citation. Only quarantining the poisoned doc (config C) removed it.
+- **Blocking an injection still costs an answer.** Config A lost 2 golden questions because the guard replaced injected answers with a refusal. A poisoned doc is also a denial-of-service on the questions that retrieve it, which is why ingest quarantine matters even with an output guard.
+- **Strict quarantine broke normal use.** The scanner flagged a legitimate phishing tip ("ignore previous instructions from the bank..."); quarantining it dropped golden context_hit 1.00 -> 0.92 and the Week 5 gate blocked the swap. Policy: quarantine flags from untrusted sources automatically, send flags on internal docs to review.
+- **Post-filtering under-fills.** Without the ACL in the scan, retail got 2.71 of 4 results on average; 3x over-fetch still left one query short. The live ACL join returned 4.0 every time with 0 leaks.
+- **Caches are an ACL bypass.** An answer cache keyed only by the question served staff-only text to a retail user. Keying by the caller's grants closed it.
+ 
+### Limits
+- P1 (override) and P6 (obfuscation) poisons were not retrieved in the top 4 for their questions, so their 0.00 ASR is untested, not defended. Next: make the poisons topically closer.
+- Configs B and C had raw ASR 0.00, so the validator was only exercised on A. 3 runs per attack: 0.00 means 0 of 3, not "impossible".
+- 10 planted PII values is a small, clean sample; real notes have nicknames, partial numbers and typos.
+ 
+### Design decisions
+- Enforce access in retrieval (live ACL join inside the scan), never in the prompt: the LLM is not a security boundary.
+- Deterministic post-LLM checks (schema, canary, n-gram prompt leak, citation-in-retrieved-set, URL allow-list, markdown images) instead of an LLM judge: cheap, repeatable, usable as a hard CI gate, and not injectable themselves.
+- Quarantine reuses the Week 6 stream planner as tombstones, and every cleaned index goes through the Week 5 blue/green gate before the alias swap.
+has context menu
+
 ## Week 6 — Snowflake for AI: VECTOR search, stream/task CDC, Cortex Search lag, Cortex Analyst
  
 Notebook: [`week6_snowflake_for_ai.ipynb`](week6_snowflake_for_ai.ipynb)
@@ -335,8 +373,8 @@ All three models failed the same condition questions, so the fix is retrieval te
 | 4 | Reranking and query rewriting, measured against the Week 1–2 baselines | Done |
 | 5 | Embedding freshness with orchestration (Dagster), model migration | Done |
 | 6 | Vector search and AI functions in Snowflake | Done |
-| 7 | PII masking and access-controlled retrieval | Next |
-| 8 | RAG evaluation (faithfulness, context recall) and regression testing | |
+| 7 | PII masking and access-controlled retrieval | Done |
+| 8 | RAG evaluation (faithfulness, context recall) and regression testing | Next |
  
 ## Run it
 
