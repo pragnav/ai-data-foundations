@@ -36,7 +36,9 @@
 
     ├── week6_snowflake_for_ai.ipynb
 
-    └── week7_governance.ipynb
+    ├── week7_governance.ipynb
+    
+    └── week8_eval_llmops.ipynb
     
  
 One notebook per week; outputs are kept so results can be read without re-running.
@@ -44,7 +46,8 @@ One notebook per week; outputs are kept so results can be read without re-runnin
 ---
 ## Week 8 — Eval / LLMOps: calibrated judge, noise-based CI gate, held-out split
 
-Notebook: `week8_eval_llmops.ipynb`. Extends Weeks 5–7 (Bank A corpus v2, DuckDB "VECTOR" table, live ACL join, `validate_output`). Golden set of 28 tagged questions (lookup 10, table 6, multihop 4, abstain 4, acl 4) with reference answers and evidence chunk ids; deterministic hash-based dev/test split 16/12, every tag in both. Generator: Groq `qwen/qwen3.8-27b`. Judge: local `cross-encoder/nli-deberta-v3-base` (no API).
+Notebook: [`week8_eval_llmops.ipynb`](week8_eval_llmops.ipynb) 
+Extends Weeks 5–7 (Bank A corpus v2, DuckDB "VECTOR" table, live ACL join, `validate_output`). Golden set of 28 tagged questions (lookup 10, table 6, multihop 4, abstain 4, acl 4) with reference answers and evidence chunk ids; deterministic hash-based dev/test split 16/12, every tag in both. Generator: Groq `qwen/qwen3.8-27b`. Judge: local `cross-encoder/nli-deberta-v3-base` (no API).
  
 ### Results
 
@@ -428,7 +431,8 @@ All three models failed the same condition questions, so the fix is retrieval te
 | 7 | PII masking and access-controlled retrieval | Done |
 | 8 | RAG evaluation (faithfulness, context recall) and regression testing | Done |
 | 9	| ANN internals (HNSW vs IVF vs IVF-PQ, quantization); prompting vs RAG vs fine-tuning	| Next |
-| 10 |Tool calling + SQL agent (sqlglot)	| |
+| 10 | Tool calling + SQL agent (sqlglot)	| |
+| 11–14	| Capstone: SEC EDGAR financial document intelligence platform (separate repo, link added when created)	| |
  
 ## Run it
 
