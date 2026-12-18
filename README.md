@@ -42,6 +42,56 @@
 One notebook per week; outputs are kept so results can be read without re-running.
  
 ---
+## Week 8 — Eval / LLMOps: calibrated judge, noise-based CI gate, held-out split
+
+Notebook: `week8_eval_llmops.ipynb`. Extends Weeks 5–7 (Bank A corpus v2, DuckDB "VECTOR" table, live ACL join, `validate_output`). Golden set of 28 tagged questions (lookup 10, table 6, multihop 4, abstain 4, acl 4) with reference answers and evidence chunk ids; deterministic hash-based dev/test split 16/12, every tag in both. Generator: Groq `qwen/qwen3.8-27b`. Judge: local `cross-encoder/nli-deberta-v3-base` (no API).
+ 
+### Results
+
+| Area | Measurement | Result |
+|---|---|---|
+| Judge calibration | NLI faithfulness vs 16 hand labels (single-chunk contexts) | agreement 1.00, Cohen's κ 1.00 -> trusted |
+| Judge artefact (before fix) | faithfulness on identical, correct answers | k=4 0.25, k=2 0.94, hybrid 0.25 |
+| Judge after fix | each claim scored vs each chunk, best kept (SummaC-style) | faithfulness 1.00 / 0.94 / 0.88, context recall 0.88 / 1.00 / 0.88 |
+| Noise | baseline run 2x unchanged (gpt-oss-20b, then Qwen) | 0 flips on 12 questions -> gate tolerance 1 |
+| Dev split (tuning) | pass rate: baseline k=4 / k=2 / hybrid RRF k=4 | 0.938 / 0.938 / 1.000 |
+| Held-out test | pass rate, context_hit, answer relevancy | all configs 12/12, context_hit 1.00, relevancy 0.85 / 0.85 / 0.88 |
+| CI gate vs baseline | per-question flips, per-tag, critical tags (abstain, acl) | k=2 PASS, hybrid PASS (0 down, 0 up); 5-question PR sample agreed |
+| Content-hash cache | re-run baseline | 12/12 served from cache, 0 new calls |
+| Quota | Groq free tier | gpt-oss-20b capped at 100 requests/day; hosted LLM judges hit daily caps |
+ 
+### Findings
+
+- **Calibration only holds for the conditions you calibrated under.** The NLI judge agreed perfectly with 16 hand labels, but each label used one chunk. On real k=4 contexts (four chunks joined) it scored correct answers 0.25 faithful vs 0.94 for k=2, because entailment weakens over a long, multi-topic premise. Scoring each claim against each chunk fixed it. Calibration sets must match production inputs (context length, number of chunks).
+
+- **A golden set that's too easy can't gate.** Every config scored 12/12 on the held-out split, so the gate could only say "no regression". The dev split separated hybrid RRF (1.000) from vector (0.938) by one question, which is within noise. Next: harder multihop, near-miss distractors, table lookups.
+
+- **k=2 passes with half the retrieved context**, so it is the cheaper config to ship, pending the harder set.
+
+- **Tolerance came from measurement, not a guess.** Two unchanged baseline runs produced 0 flips on both models, so tolerance = 1 (the gate's floor).
+
+- **Free tiers can't support LLM judging in CI.** gpt-oss-20b allows 100 requests/day; one full eval (3 configs x 28 questions + noise runs, ~100 calls) used it up, and every hosted judge hit its daily token cap. The fix: a local NLI judge (no API, deterministic) plus a persisted answer cache, so re-runs cost 0 generator calls.
+ 
+### Limits
+
+- 12 held-out questions: each one is 8 percentage points, and a 12/12 ceiling hides small differences.
+
+- 16 calibration labels with short, clear-cut pairs ($12 vs $15); paraphrases and arithmetic (multihop "2 x $25") are harder for NLI.
+
+- Relevancy is cosine(question, answer), a rougher proxy than Ragas's generated-questions method.
+
+- Generator changed during the work (gpt-oss-20b -> Qwen 3.8 27B) because of quotas; reported numbers are Qwen's. Latency isn't comparable (cached runs).
+ 
+### Design decisions
+
+- Cheapest checks first: validator and deterministic must-contain/abstain/ACL checks, then retrieval, then judge metrics.
+
+- Gate compares per question against the stored baseline: net flips beyond measured noise, per-tag regressions, zero tolerance on critical tags (abstain, acl), absolute floor.
+
+- Dev/test split fixed by hashing question ids, so a question never moves between splits.
+
+- Answers cached by content hash (question, retrieved ids, prompt version, model) and persisted, so re-runs and disconnects never pay twice.
+ 
 ## Week 7 — Governance: PII redaction, ACL-aware retrieval, prompt-injection suite
 Notebook: [`week7_governance.ipynb`](week7_governance.ipynb)
 
@@ -376,7 +426,9 @@ All three models failed the same condition questions, so the fix is retrieval te
 | 5 | Embedding freshness with orchestration (Dagster), model migration | Done |
 | 6 | Vector search and AI functions in Snowflake | Done |
 | 7 | PII masking and access-controlled retrieval | Done |
-| 8 | RAG evaluation (faithfulness, context recall) and regression testing | Next |
+| 8 | RAG evaluation (faithfulness, context recall) and regression testing | Done |
+| 9	| ANN internals (HNSW vs IVF vs IVF-PQ, quantization); prompting vs RAG vs fine-tuning	| Next |
+| 10 |Tool calling + SQL agent (sqlglot)	| |
  
 ## Run it
 
