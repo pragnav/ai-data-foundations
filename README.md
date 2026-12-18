@@ -47,6 +47,7 @@ One notebook per week; outputs are kept so results can be read without re-runnin
 ## Week 8 — Eval / LLMOps: calibrated judge, noise-based CI gate, held-out split
 
 Notebook: [`week8_eval_llmops.ipynb`](week8_eval_llmops.ipynb) 
+
 Extends Weeks 5–7 (Bank A corpus v2, DuckDB "VECTOR" table, live ACL join, `validate_output`). Golden set of 28 tagged questions (lookup 10, table 6, multihop 4, abstain 4, acl 4) with reference answers and evidence chunk ids; deterministic hash-based dev/test split 16/12, every tag in both. Generator: Groq `qwen/qwen3.8-27b`. Judge: local `cross-encoder/nli-deberta-v3-base` (no API).
  
 ### Results
