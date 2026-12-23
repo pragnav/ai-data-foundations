@@ -38,7 +38,9 @@
 
     ├── week7_governance.ipynb
     
-    └── week8_eval_llmops.ipynb
+    ├── week8_eval_llmops.ipynb
+
+    └── week9_ann_indexes.ipynb
     
  
 One notebook per week; outputs are kept so results can be read without re-running.
