@@ -48,10 +48,8 @@ One notebook per week; outputs are kept so results can be read without re-runnin
 ---
 ## Week 9 — ANN index internals: Flat vs HNSW vs IVF vs IVF-PQ (faiss)
  
-**Notebook:** [`week9_ann_indexes.ipynb`](week9_ann_indexes.ipynb)
+Notebook: [`week9_ann_indexes.ipynb`](week9_ann_indexes.ipynb)
 
-## Week 9 — ANN index internals: Flat vs HNSW vs IVF vs IVF-PQ (faiss)
- 
 **Setup:** 100,045 vectors × 384d (Bank A's 45 chunks hidden among 100K AG News passages), MiniLM embeddings cached on Drive.
 
 1,000 held-out queries; ground truth = exact Flat search; recall@10 via my own `recall_at_k`. Colab CPU, faiss 1.16.1.
