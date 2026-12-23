@@ -1,14 +1,14 @@
 # AI Data Foundations
  
-**Building and measuring the data layer behind RAG**: token-based chunking, incremental embedding pipelines, tenant-isolated vector search, and hybrid retrieval, with every claim backed by a measured result.
+**Building and measuring the data layer behind RAG**: chunking and incremental embedding, tenant- and ACL-aware retrieval, index freshness, governance, evaluation, and vector-index internals, with every claim backed by a measured result.
  
 **Highlights**
-
-- **Missing filters fail silently:** without a date filter a *superseded* fee ranked #1; without a tenant filter *another bank's* document ranked #1. No errors, just confident wrong answers.
-
-- **Incremental, idempotent embedding:** re-runs embed 0 chunks; a document change re-embeds only what changed and deletes stale chunks.
-
-- **Honest benchmarks:** equal-weight hybrid search did not beat BM25 alone on recall@1; it exactly tied on look-alike reglatin codes, which motivates weighted fusion and reranking next.
+ 
+- **Missing filters fail silently:** without a date filter a *superseded* fee ranked #1; without a tenant filter *another bank's* document ranked #1. Post-filtering a small tenant returned only 5.8 of 10 results (Week 9). No errors, just confident wrong or missing answers.
+- **Quality gates must test the index itself:** corrupted embeddings passed the golden-set gate (0.818, same as live); a self-recall check scored 0.0 and triggered the rollback (Week 5).
+- **Evaluators need evaluating:** an NLI judge calibrated at κ 1.00 scored identical correct answers 0.25 vs 0.94 depending only on context length, and was fixed by scoring claims per chunk (Week 8).
+- **Access control at retrieval time:** 170 persona × chunk checks with 0 leaks, using a live ACL join instead of copied permissions (Week 7).
+- **Index trade-offs, measured:** on 100K vectors, HNSW hit 0.974 recall@10 at 0.32 ms vs 23 ms exact; IVF-PQ used 20× less memory but needed a re-rank to recover recall from 0.74 to 0.95 (Week 9).
  
 **Background:** data engineer (Snowflake, CDC pipelines, idempotent loads) in banking, applying the same engineering discipline to AI data pipelines.
  
