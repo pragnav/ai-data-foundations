@@ -44,6 +44,57 @@
 One notebook per week; outputs are kept so results can be read without re-running.
  
 ---
+## Week 9 — ANN index internals: Flat vs HNSW vs IVF vs IVF-PQ (faiss)
+ 
+**Notebook:** [`week9_ann_indexes.ipynb`](week9_ann_indexes.ipynb)
+
+## Week 9 — ANN index internals: Flat vs HNSW vs IVF vs IVF-PQ (faiss)
+ 
+**Setup:** 100,045 vectors × 384d (Bank A's 45 chunks hidden among 100K AG News passages), MiniLM embeddings cached on Drive.
+
+1,000 held-out queries; ground truth = exact Flat search; recall@10 via my own `recall_at_k`. Colab CPU, faiss 1.16.1.
+
+Latency = 1 thread, 1 query at a time (p95). Memory = serialized index bytes.
+ 
+| Index (setting) | recall@10 | golden hit@10 | p95 | memory | bytes/vec | build |
+|---|---|---|---|---|---|---|
+| Flat (exact) | 1.000 | — | 23.07 ms | 154 MB | 1,536 | — |
+| HNSW32 (efSearch=32) | 0.974 | 0.909 | 0.32 ms | 181 MB | 1,808 | 39 s |
+| HNSW32 + SQ8 (efSearch=32) | 0.970 | 0.864 | 0.34 ms | 66 MB | 656 | 37 s |
+| IVF1024-Flat (nprobe=64) | 0.983 | 0.955 | 1.80 ms | 156 MB | 1,560 | 10 s |
+| IVF1024-PQ48 (nprobe=64) | 0.737 | 0.955 | 1.31 ms | 8 MB | 76 | 284 s |
+| IVF1024-PQ48 + re-rank ×4 (nprobe=64) | 0.945 | 0.955 | 1.00 ms | 161 MB | 1,612 | 285 s |
+ 
+**Memory model** (formulas matched measured bytes within 1–3%), extrapolated to 50M × 1024d:
+
+Flat 205 GB · HNSW32 218 GB · HNSW32+SQ8 64 GB · IVF-PQ 7 GB → only SQ8 and IVF-PQ fit one 64 GB node.
+ 
+**Filtered search** (golden questions restricted to Bank A's tenant, k=10):
+ 
+| Strategy | 0.5% tenant (545 docs): results / recall | 0.03% tenant (45 docs): results / recall |
+|---|---|---|
+| Post-filter HNSW top-10 | 5.8 / 0.58 | 5.7 / 0.57 |
+| Post-filter, over-fetch ×10 | 9.0 / 0.90 | 8.9 / 0.88 |
+| In-graph filter (HNSW + IDSelector) | 10.0 / 0.93 | 10.0 / 0.96 |
+| In-index filter (IVF + IDSelector) | 10.0 / 0.85 | 9.1 / 0.86 |
+| Pre-filter (exact scan of tenant) | 10.0 / 1.00 | 10.0 / 1.00 |
+ 
+No strategy returned a document outside the tenant (0 leaks).
+ 
+**What I learned**
+
+- HNSW gives ~70× lower latency than exact search at 0.97 recall, for +17% memory (the graph: ~2·M links × 4 B per vector).
+
+- SQ8 cuts memory 2.7× at almost no recall cost; PQ cuts it 20× but recall drops to 0.74 — a full-vector re-rank recovers 0.95.
+
+- IVF/PQ need training (PQ: 284 s here) — that cost repeats whenever the embedding distribution drifts.
+
+- Aggregate recall hides domain misses: HNSW at 0.974 recall still lost the evidence for 2 of 22 golden questions.
+
+- Post-filtering small tenants silently returns too few results; for ACL/tenant filters use pre-filter (cheap when the tenant is small) or an in-graph filter.
+ 
+**Trade-off:** HNSW for latency when the vectors fit in RAM; SQ8/PQ when memory is the constraint, with a re-rank to buy back recall; pre-filter or partition for security filters.
+ 
 ## Week 8 — Eval / LLMOps: calibrated judge, noise-based CI gate, held-out split
 
 Notebook: [`week8_eval_llmops.ipynb`](week8_eval_llmops.ipynb) 
@@ -431,7 +482,7 @@ All three models failed the same condition questions, so the fix is retrieval te
 | 6 | Vector search and AI functions in Snowflake | Done |
 | 7 | PII masking and access-controlled retrieval | Done |
 | 8 | RAG evaluation (faithfulness, context recall) and regression testing | Done |
-| 9	| ANN internals (HNSW vs IVF vs IVF-PQ, quantization); prompting vs RAG vs fine-tuning	| Next |
+| 9	| ANN internals (HNSW vs IVF vs IVF-PQ, quantization); prompting vs RAG vs fine-tuning	| Done |
 | 10 | Tool calling + SQL agent (sqlglot)	| |
 | 11–14	| Capstone: SEC EDGAR financial document intelligence platform (separate repo, link added when created)	| |
  
