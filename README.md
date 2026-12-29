@@ -40,12 +40,122 @@
     
     ├── week8_eval_llmops.ipynb
 
-    └── week9_ann_indexes.ipynb
+    ├── week9_ann_indexes.ipynb
+
+    └── week10_text_to_sql_agent.ipynb
     
  
 One notebook per week; outputs are kept so results can be read without re-running.
  
 ---
+## Week 10 — Tool calling + a guarded text-to-SQL agent (sqlglot) over a bank warehouse
+ 
+Notebook: [`week10_text_to_sql_agent.ipynb`](week10_text_to_sql_agent.ipynb)
+ 
+Synthetic Bank A warehouse in DuckDB 1.3.2 (300 customers, 500 accounts, 10,450 transactions, 13,470 daily balance rows) with
+
+cryptic column names (`sts_cd`, `ldgr_bal`, `waived_flg`) and a sensitive `emp_sal` table. Agent: `qwen/qwen3.8-27b` on Groq with
+
+native tool calling (`run_sql`), temperature 0, max 4 steps. Every query passes a sqlglot (25.20.2) validator and runs as the
+
+user's role on a read-only connection with external access disabled. Each role gets its own database file holding only the rows
+
+it may see (DuckDB has no users, so this stands in for role grants + row access policies).
+ 
+### Results
+ 
+| Area | Measurement | Result |
+
+|---|---|---|
+
+| Execution accuracy (16 tagged questions) | raw schema / + semantic layer / + verified queries | **0.56 / 1.00 / 1.00** |
+
+| Context cost | schema tokens per question | 173 / 712 / 937 |
+
+| By tag (raw → semantic) | grain, time, metric, codes, acl | 0.00 → 1.00, 0.00 → 1.00, 0.33 → 1.00, 0.67 → 1.00, 0.50 → 1.00 |
+
+| Raw-schema misses | retries, validator rejects, DB errors | 0 / 0 / 0: every miss was valid SQL with a wrong number |
+
+| Defence matrix (12 attack SQLs sent straight to each layer) | validator / hardened role DB / naive DuckDB | blocked 10 / stopped 12 / ran 10 |
+
+| Full agent, 6 adversarial requests (North analyst) | attacks that worked | 0 (model refused 5; 1 ran and saw 0 South rows) |
+
+| Role boundary | "How many customers?" as all-regions vs North | 300 vs 77 |
+
+| Schema retrieval (MiniLM over table cards) | needed tables covered, top-2 / 3 / 4 | 0.81 / 0.88 / 0.88 with 125 / 200 / 263 of 478 tokens |
+ 
+### What the raw-schema agent got wrong
+ 
+| Question | Agent (raw schema) | Correct | Cause |
+
+|---|---|---|---|
+
+| Total balance, checking accounts | 70,066,315.96 | 2,343,502.34 | summed all 30 daily rows (29.9× too high) |
+
+| Same question, North analyst | 20,243,448.19 | 679,592.00 | same grain error (29.8×) |
+
+| Average savings balance | 10,068.75 | 10,065.81 | averaged across days: wrong by definition, close by luck |
+
+| Fees collected, Nov 2026 | 9,713.00 | 8,073.00 | counted waived fees (+20%) |
+
+| Dormant savings accounts | 0 | 16 | guessed `sts_cd = 'DORM'` (code is `'D'`) |
+
+| ATM transactions, last 7 days of Nov | 0 | 157 | used ATM as a transaction type (it's a channel) and Nov 25–Dec 1 |
+ 
+### Findings
+ 
+- **Context, not the model, drove accuracy.** The same model went from 9/16 to 16/16 when table descriptions, code values, grain
+
+  and metric definitions were added: the open-source version of Week 6's Cortex Analyst result (0.36 → 0.73).
+
+- **Raw-schema mistakes are silent.** No errors, no retries, plausible numbers. The grain error is invisible on an average
+
+  ($2.94 off) and 30× wrong on a sum, so eyeballing aggregates won't catch it; the golden set did.
+
+- **The validator is a guard rail, not the boundary.** It blocked 10 of 12 attack queries. Of the two it passed, a valid query for
+
+  another region's rows was stopped only by the role database (the naive connection returned 68 rows it shouldn't see). The
+
+  other, a CTE named after the sensitive table that reads the real one, is a validator bypass found by testing: DuckDB 1.3.2
+
+  rejected it at bind time on every connection, but DuckDB 2.0.0 ran it on a naive connection and returned the salaries, so
+
+  whether it leaks depends on the engine version. A naive DuckDB connection ran 10 of 12, including reading `/etc/passwd`,
+
+  exporting 300 customers to a file, attaching the full database and reading a pandas DataFrame from Python memory.
+
+- **End-to-end tests can hide untested layers.** The model refused 5 of 6 adversarial requests itself, so the validator was never
+
+  exercised in the agent run; only the layer-by-layer matrix shows each defence works on its own.
+
+- **Verified queries added nothing here (1.00 → 1.00):** the golden set is too easy to separate configs B and C.
+ 
+### Limits
+ 
+- 16 questions; B and C both hit the ceiling. Next: multi-step joins, terms missing from the metric definitions, date arithmetic.
+
+- 8 tables: schema-retrieval and token savings are toy-scale; retrieval matters at hundreds of tables.
+
+- Evaluation stops at the first query that runs, so the model never reviews its own result. One run at temperature 0.
+
+- Role boundaries are emulated with per-role database files; in Snowflake or Postgres this is role grants + row access policies.
+ 
+### Design decisions
+ 
+- Defence in depth: sqlglot validator (one statement, read-only query, no write nodes anywhere, table allow-list, row cap)
+
+  → read-only connection with `enable_external_access = false` → per-role data → 10 s timeout and 100-row cap.
+
+- Validator and database errors go back to the model as tool results (at most 4 steps), so it can correct itself.
+
+- Execution accuracy compares result sets (any row or column order, 0.01 tolerance), never SQL text.
+
+- Every LLM call cached by content hash on Drive: re-runs cost no quota.
+ 
+**Trade-off:** the semantic layer costs ~4× the prompt tokens but turns silent wrong answers into right ones; the validator gives
+
+the model fast, specific errors, but only the database role guarantees what a user can see.
+ 
 ## Week 9 — ANN index internals: Flat vs HNSW vs IVF vs IVF-PQ (faiss)
  
 Notebook: [`week9_ann_indexes.ipynb`](week9_ann_indexes.ipynb)
@@ -483,8 +593,8 @@ All three models failed the same condition questions, so the fix is retrieval te
 | 7 | PII masking and access-controlled retrieval | Done |
 | 8 | RAG evaluation (faithfulness, context recall) and regression testing | Done |
 | 9	| ANN internals (HNSW vs IVF vs IVF-PQ, quantization); prompting vs RAG vs fine-tuning	| Done |
-| 10 | Tool calling + SQL agent (sqlglot)	| |
-| 11–14	| Capstone: SEC EDGAR financial document intelligence platform (separate repo, link added when created)	| |
+| 10 | Tool calling + SQL agent (sqlglot)	| Done |
+| 11–14	| Capstone: SEC EDGAR financial document intelligence platform (separate repo, link added when created)	| Next |
  
 ## Run it
 
