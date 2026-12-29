@@ -14,3 +14,4 @@ presidio-analyzer
 presidio-anonymizer
 faiss-cpu==1.16.1
 datasets==5.0.1
+sqlglot==25.20.2
